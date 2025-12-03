@@ -1,0 +1,151 @@
+<div class="min-h-screen bg-gray-900 p-8">
+  <!-- Clock Display -->
+  <div class="text-center mb-12">
+    <h1 class="text-6xl font-bold text-white mb-4">Desktop Clock</h1>
+    <div id="clock" class="text-8xl font-mono text-blue-400">00:00:00</div>
+    <div id="date" class="text-2xl text-gray-400 mt-4">Loading...</div>
+  </div>
+
+  <!-- Alarm Section -->
+  <div class="max-w-2xl mx-auto">
+    <!-- Set Alarm Form -->
+    <div class="bg-gray-800 p-6 rounded-lg mb-6">
+      <h2 class="text-2xl font-bold text-white mb-4">Set Alarm</h2>
+      <form id="alarmForm" class="flex flex-col gap-4">
+        <div>
+          <label class="text-gray-300 block mb-2">Time</label>
+          <input type="time" id="alarmTime" required class="w-full p-2 rounded bg-gray-700 text-white">
+        </div>
+        <div>
+          <label class="text-gray-300 block mb-2">Label</label>
+          <input type="text" id="alarmLabel" placeholder="e.g., Wake up" class="w-full p-2 rounded bg-gray-700 text-white">
+        </div>
+        <button type="submit" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded">
+          Add Alarm
+        </button>
+      </form>
+    </div>
+
+    <!-- Alarms List -->
+    <div class="bg-gray-800 p-6 rounded-lg">
+      <h2 class="text-2xl font-bold text-white mb-4">Active Alarms</h2>
+      <div id="alarmsList" class="space-y-2">
+        <!-- Alarms will be loaded here -->
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let alarms = [];
+
+  // Update Clock
+  function updateClock() {
+    const now = new Date();
+    const hours = String(now.getHours()).padStart(2, '0');
+    const minutes = String(now.getMinutes()).padStart(2, '0');
+    const seconds = String(now.getSeconds()).padStart(2, '0');
+
+    document.getElementById('clock').textContent = hours + ':' + minutes + ':' + seconds;
+
+    const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+    document.getElementById('date').textContent = now.toLocaleDateString('en-US', options);
+
+    // Check alarms
+    checkAlarms(hours + ':' + minutes);
+  }
+
+  // Load alarms from server
+  async function loadAlarms() {
+    const response = await fetch('/alarms');
+    alarms = await response.json();
+    displayAlarms();
+  }
+
+  // Display alarms in the list
+  function displayAlarms() {
+    const list = document.getElementById('alarmsList');
+    if (alarms.length === 0) {
+      list.innerHTML = '<p class="text-gray-400">No alarms set</p>';
+      return;
+    }
+
+    list.innerHTML = alarms.map(alarm => {
+      const time = alarm.time.substring(11, 16); // Extract HH:MM from datetime
+      return `
+        <div class="flex items-center justify-between bg-gray-700 p-3 rounded">
+          <div class="text-white">
+            <span class="font-bold text-blue-400">${time}</span>
+            ${alarm.label ? `<span class="ml-2 text-gray-300">${alarm.label}</span>` : ''}
+          </div>
+          <button onclick="deleteAlarm(${alarm.id})" class="bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded">
+            Delete
+          </button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // Create new alarm
+  document.getElementById('alarmForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const time = document.getElementById('alarmTime').value;
+    const label = document.getElementById('alarmLabel').value;
+
+    const response = await fetch('/alarms', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        alarm: {
+          time: time,
+          label: label,
+          enabled: true
+        }
+      })
+    });
+
+    if (response.ok) {
+      document.getElementById('alarmTime').value = '';
+      document.getElementById('alarmLabel').value = '';
+      loadAlarms();
+    }
+  });
+
+  // Delete alarm
+  async function deleteAlarm(id) {
+    const response = await fetch(`/alarms/${id}`, {
+      method: 'DELETE'
+    });
+
+    if (response.ok) {
+      loadAlarms();
+    }
+  }
+
+  // Check if any alarm should ring
+  function checkAlarms(currentTime) {
+    alarms.forEach(alarm => {
+      if (alarm.enabled) {
+        const alarmTime = alarm.time.substring(11, 16); // Extract HH:MM
+        if (alarmTime === currentTime) {
+          ringAlarm(alarm);
+        }
+      }
+    });
+  }
+
+  // Ring the alarm
+  function ringAlarm(alarm) {
+    alert(`⏰ ALARM!\n${alarm.label || 'Time\'s up!'}`);
+    // Disable the alarm so it doesn't ring again
+    alarm.enabled = false;
+  }
+
+  // Initialize
+  updateClock();
+  setInterval(updateClock, 1000);
+  loadAlarms();
+</script>
